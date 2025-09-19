@@ -3,12 +3,14 @@ import {
     ObjectDetector,
 } from "@mediapipe/tasks-vision";
 import { useEffect, useRef, useState } from "react";
-import "./App.css";
+
 
 export default function ObjectDetectionDemo() {
     const videoRef = useRef(null);
     const canvasRef = useRef(null);
     const detectorRef = useRef(null);
+
+
 
     const [scoreThreshold, setScoreThreshold] = useState(0.5);
     const [maxResults, setMaxResults] = useState(5);
@@ -130,10 +132,9 @@ export default function ObjectDetectionDemo() {
         const result = detectorRef.current.detectForVideo(video, performance.now());
 
         if (result.detections) {
-            // in side-by-side mode, draw the video into canvas as background
-            if (mode === "sideBySide") {
-                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-            }
+            // 🟢 Always draw the video frame into the canvas 
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
 
             ctx.strokeStyle = "lime";
             ctx.lineWidth = 3;
@@ -158,6 +159,113 @@ export default function ObjectDetectionDemo() {
 
         requestAnimationFrame(detectFrame);
     }
+
+
+    const mediaRecorderRef = useRef(null);
+    const recordedChunksRef = useRef([]);
+    const [isRecording, setIsRecording] = useState(false);
+
+    function startRecording() {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+
+        const stream = canvas.captureStream(30); // 30 FPS
+        recordedChunksRef.current = [];
+
+        const mediaRecorder = new MediaRecorder(stream, {
+            mimeType: "video/webm; codecs=vp9",
+        });
+
+        mediaRecorder.ondataavailable = (e) => {
+            if (e.data.size > 0) {
+                recordedChunksRef.current.push(e.data);
+            }
+        };
+
+        mediaRecorder.onstop = () => {
+            const blob = new Blob(recordedChunksRef.current, {
+                type: "video/webm",
+            });
+            const url = URL.createObjectURL(blob);
+
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "detected_video.webm";
+            a.click();
+            URL.revokeObjectURL(url);
+        };
+
+        mediaRecorder.start();
+        mediaRecorderRef.current = mediaRecorder;
+        setIsRecording(true);
+    }
+
+    function stopRecording() {
+        const recorder = mediaRecorderRef.current;
+        if (recorder && recorder.state !== "inactive") {
+            recorder.stop();
+            setIsRecording(false);
+        }
+    }
+
+    function startAutoDownload() {
+        const canvas = canvasRef.current;
+        const video = videoRef.current;
+        if (!canvas || !video) return;
+
+        recordedChunksRef.current = [];
+
+        // ⚠️ Temporarily disable loop
+        const wasLooping = video.loop;
+        video.loop = false;
+
+        const stream = canvas.captureStream(30); // 30 FPS
+        const mediaRecorder = new MediaRecorder(stream, {
+            mimeType: "video/webm; codecs=vp9",
+        });
+
+        mediaRecorder.ondataavailable = (e) => {
+            if (e.data.size > 0) {
+                recordedChunksRef.current.push(e.data);
+            }
+        };
+
+        mediaRecorder.onstop = () => {
+            const blob = new Blob(recordedChunksRef.current, {
+                type: "video/webm",
+            });
+            const url = URL.createObjectURL(blob);
+
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "detected_video.webm";
+            a.click();
+            URL.revokeObjectURL(url);
+            setIsRecording(false);
+
+            // 🔁 Restore looping after download
+            video.loop = wasLooping;
+        };
+
+        const handleEnded = () => {
+            if (mediaRecorder.state !== "inactive") {
+                mediaRecorder.stop();
+            }
+            video.removeEventListener("ended", handleEnded);
+        };
+
+        video.addEventListener("ended", handleEnded);
+
+        // ▶️ Start recording + playback from beginning
+        video.currentTime = 0;
+        video.play();
+        mediaRecorder.start();
+        mediaRecorderRef.current = mediaRecorder;
+        setIsRecording(true);
+    }
+
+
+
 
     return (
         <div className="page-container">
@@ -249,7 +357,19 @@ export default function ObjectDetectionDemo() {
                 </div>
             )}
 
-            {mode === "overlay" ? (
+            {/* {mode === "overlay" ? ( */}
+            <div className="record-buttons">
+                <button onClick={startRecording} disabled={isRecording}>
+                    🎥 Start Recording
+                </button>
+                <button onClick={stopRecording} disabled={!isRecording}>
+                    💾 Stop & Download
+                </button>
+                <button onClick={startAutoDownload} disabled={isRecording}>
+                    ⚡ Generate & Download Video
+                </button>
+            </div>
+
                 <div className="video-container">
                     <video
                         ref={videoRef}
@@ -262,7 +382,7 @@ export default function ObjectDetectionDemo() {
 
                     <canvas ref={canvasRef} className="overlay-canvas" />
                 </div>
-            ) : (
+            {/* ) : (
                 <div className="side-by-side">
                     <video
                         ref={videoRef}
@@ -272,9 +392,11 @@ export default function ObjectDetectionDemo() {
                         muted
                         playsInline
                     />
+
+
                     <canvas ref={canvasRef} />
                 </div>
-            )}
+            )} */}
 
             {/* Progress bar */}
             <input

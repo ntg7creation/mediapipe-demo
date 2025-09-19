@@ -1,5 +1,5 @@
+import "./App.css";
 import ObjectDetectionDemo from "./ObjectDetectionDemo";
-
 function App() {
   return (
     <div>
